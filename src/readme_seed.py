@@ -1,0 +1,225 @@
+from __future__ import annotations
+
+import argparse
+import pathlib
+import sys
+from dataclasses import dataclass
+
+
+README_TEMPLATE = """# {project_name}
+
+## What it is
+{what_it_is}
+
+## Why it exists
+{why_it_exists}
+
+## How to run
+```bash
+{how_to_run}
+```
+
+## Example
+Input:
+{example_input}
+
+Output:
+{example_output}
+
+## Next steps
+{next_steps}
+"""
+
+
+AI_PROMPT_TEMPLATE = """You are helping me write a beginner-friendly GitHub repository README.
+
+Write a README in Markdown with EXACT section headings:
+- What it is
+- Why it exists
+- How to run
+- Example
+- Next steps
+
+Project name:
+{project_name}
+
+What it is (1-2 sentences):
+{what_it_is}
+
+Why it exists (what I am practicing / problem I am solving):
+{why_it_exists}
+
+How to run (one command):
+{how_to_run}
+
+Example input (bullet list):
+{example_input}
+
+Example output (bullet list):
+{example_output}
+
+Next steps (checkbox list):
+{next_steps}
+
+Constraints:
+- Keep it short and concrete.
+- Use only UTF-8 plain characters (avoid smart quotes).
+- In the Example section, keep inputs/outputs as bullet lists.
+"""
+
+
+@dataclass(frozen=True)
+class InitArgs:
+    target_dir: pathlib.Path
+    project_name: str
+    what_it_is: str
+    why_it_exists: str
+    how_to_run: str
+    example_input: list[str]
+    example_output: list[str]
+    next_steps: list[str]
+    overwrite: bool
+
+
+def _as_bullets(items: list[str], *, checkbox: bool = False) -> str:
+    if not items:
+        return "- (TODO)"
+    if checkbox:
+        return "\n".join(f"- [ ] {item}" for item in items)
+    return "\n".join(f"- {item}" for item in items)
+
+
+def _default(value: str | None, fallback: str) -> str:
+    if value and value.strip():
+        return value.strip()
+    return fallback
+
+
+def _resolve_target_dir(target: str) -> pathlib.Path:
+    path = pathlib.Path(target).expanduser()
+    return path
+
+
+def _write_text(path: pathlib.Path, content: str, *, overwrite: bool) -> None:
+    if path.exists() and not overwrite:
+        raise FileExistsError(f"Refusing to overwrite existing file: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
+def _build_readme(args: InitArgs) -> str:
+    return README_TEMPLATE.format(
+        project_name=args.project_name,
+        what_it_is=args.what_it_is,
+        why_it_exists=args.why_it_exists,
+        how_to_run=args.how_to_run,
+        example_input=_as_bullets(args.example_input),
+        example_output=_as_bullets(args.example_output),
+        next_steps=_as_bullets(args.next_steps, checkbox=True),
+    )
+
+
+def _build_ai_prompt(args: InitArgs) -> str:
+    return AI_PROMPT_TEMPLATE.format(
+        project_name=args.project_name,
+        what_it_is=args.what_it_is,
+        why_it_exists=args.why_it_exists,
+        how_to_run=args.how_to_run,
+        example_input=_as_bullets(args.example_input),
+        example_output=_as_bullets(args.example_output),
+        next_steps=_as_bullets(args.next_steps, checkbox=True),
+    )
+
+
+def _parse_init_args(ns: argparse.Namespace) -> InitArgs:
+    target_dir = _resolve_target_dir(ns.target_dir)
+    project_name = _default(ns.name, target_dir.name or "My Project")
+    what_it_is = _default(ns.what, "1-2 sentences.")
+    why_it_exists = _default(ns.why, "What problem you wanted to solve / practice.")
+    how_to_run = _default(ns.run, "<one command>")
+    example_input = list(ns.example_input or [])
+    example_output = list(ns.example_output or [])
+    next_steps = list(ns.next_step or [])
+
+    return InitArgs(
+        target_dir=target_dir,
+        project_name=project_name,
+        what_it_is=what_it_is,
+        why_it_exists=why_it_exists,
+        how_to_run=how_to_run,
+        example_input=example_input,
+        example_output=example_output,
+        next_steps=next_steps,
+        overwrite=bool(ns.overwrite),
+    )
+
+
+def cmd_init(ns: argparse.Namespace) -> int:
+    args = _parse_init_args(ns)
+
+    readme_path = args.target_dir / "README.md"
+    prompt_path = args.target_dir / "docs" / "ai-prompt.md"
+
+    readme_text = _build_readme(args)
+    prompt_text = _build_ai_prompt(args)
+
+    try:
+        _write_text(readme_path, readme_text, overwrite=args.overwrite)
+        _write_text(prompt_path, prompt_text, overwrite=args.overwrite)
+    except FileExistsError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
+    print(f"Wrote: {readme_path}")
+    print(f"Wrote: {prompt_path}")
+    return 0
+
+
+def cmd_print_prompt(ns: argparse.Namespace) -> int:
+    args = _parse_init_args(ns)
+    sys.stdout.write(_build_ai_prompt(args))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="readme-seed",
+        description="Generate a beginner-friendly README.md scaffold (plus an optional AI prompt).",
+    )
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    init_p = sub.add_parser("init", help="Write README.md + docs/ai-prompt.md into a target folder.")
+    init_p.add_argument("target_dir", help="Target folder (e.g. . or ./my-project).")
+    init_p.add_argument("--name", help="Project name (default: folder name).")
+    init_p.add_argument("--what", help="1-2 sentence description.")
+    init_p.add_argument("--why", help="Motivation / practice goal.")
+    init_p.add_argument("--run", help="One command to run the project.")
+    init_p.add_argument("--example-input", action="append", help="Bullet item for Example input. Repeatable.")
+    init_p.add_argument("--example-output", action="append", help="Bullet item for Example output. Repeatable.")
+    init_p.add_argument("--next-step", action="append", help="Checkbox item for Next steps. Repeatable.")
+    init_p.add_argument("--overwrite", action="store_true", help="Overwrite existing files.")
+    init_p.set_defaults(func=cmd_init)
+
+    prompt_p = sub.add_parser("prompt", help="Print an AI prompt to help fill a README.")
+    prompt_p.add_argument("target_dir", nargs="?", default=".", help="Target folder name used for defaults.")
+    prompt_p.add_argument("--name", help="Project name (default: folder name).")
+    prompt_p.add_argument("--what", help="1-2 sentence description.")
+    prompt_p.add_argument("--why", help="Motivation / practice goal.")
+    prompt_p.add_argument("--run", help="One command to run the project.")
+    prompt_p.add_argument("--example-input", action="append", help="Bullet item for Example input. Repeatable.")
+    prompt_p.add_argument("--example-output", action="append", help="Bullet item for Example output. Repeatable.")
+    prompt_p.add_argument("--next-step", action="append", help="Checkbox item for Next steps. Repeatable.")
+    prompt_p.set_defaults(func=cmd_print_prompt, overwrite=False)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    ns = parser.parse_args(argv)
+    return int(ns.func(ns))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
