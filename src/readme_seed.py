@@ -31,7 +31,7 @@ Output:
 """
 
 
-AI_PROMPT_TEMPLATE = """You are helping me write a beginner-friendly GitHub repository README.
+AI_PROMPT_TEMPLATE_EN = """You are helping me write a beginner-friendly GitHub repository README.
 
 Write a README in Markdown with EXACT section headings:
 - What it is
@@ -67,6 +67,42 @@ Constraints:
 - In the Example section, keep inputs/outputs as bullet lists.
 """
 
+AI_PROMPT_TEMPLATE_ZH = """你正在協助我撰寫一份「新手友善」的 GitHub Repository README。
+
+請用 Markdown 寫一份 README，並且「段落標題必須完全一致」(EXACT section headings)：
+- What it is
+- Why it exists
+- How to run
+- Example
+- Next steps
+
+專案名稱：
+{project_name}
+
+What it is（1-2 句）：
+{what_it_is}
+
+Why it exists（我在練習什麼 / 想解決什麼問題）：
+{why_it_exists}
+
+How to run（只要一條指令）：
+{how_to_run}
+
+Example input（條列清單）：
+{example_input}
+
+Example output（條列清單）：
+{example_output}
+
+Next steps（checkbox 清單）：
+{next_steps}
+
+限制：
+- 保持短且具體。
+- 只使用 UTF-8 一般字元（避免智慧引號/特殊排版符號）。
+- Example 段落中，input/output 請維持為條列清單。
+"""
+
 
 @dataclass(frozen=True)
 class InitArgs:
@@ -79,6 +115,7 @@ class InitArgs:
     example_output: list[str]
     next_steps: list[str]
     overwrite: bool
+    prompt_lang: str
 
 
 def _as_bullets(items: list[str], *, checkbox: bool = False) -> str:
@@ -120,7 +157,8 @@ def _build_readme(args: InitArgs) -> str:
 
 
 def _build_ai_prompt(args: InitArgs) -> str:
-    return AI_PROMPT_TEMPLATE.format(
+    template = AI_PROMPT_TEMPLATE_EN if args.prompt_lang == "en" else AI_PROMPT_TEMPLATE_ZH
+    return template.format(
         project_name=args.project_name,
         what_it_is=args.what_it_is,
         why_it_exists=args.why_it_exists,
@@ -140,6 +178,9 @@ def _parse_init_args(ns: argparse.Namespace) -> InitArgs:
     example_input = list(ns.example_input or [])
     example_output = list(ns.example_output or [])
     next_steps = list(ns.next_step or [])
+    prompt_lang = str(getattr(ns, "prompt_lang", "en") or "en").strip().lower()
+    if prompt_lang not in ("en", "zh"):
+        raise SystemExit("--prompt-lang must be 'en' or 'zh'")
 
     return InitArgs(
         target_dir=target_dir,
@@ -151,6 +192,7 @@ def _parse_init_args(ns: argparse.Namespace) -> InitArgs:
         example_output=example_output,
         next_steps=next_steps,
         overwrite=bool(ns.overwrite),
+        prompt_lang=prompt_lang,
     )
 
 
@@ -177,7 +219,14 @@ def cmd_init(ns: argparse.Namespace) -> int:
 
 def cmd_print_prompt(ns: argparse.Namespace) -> int:
     args = _parse_init_args(ns)
-    sys.stdout.write(_build_ai_prompt(args))
+    prompt_text = _build_ai_prompt(args)
+    out = getattr(ns, "out", None)
+    if out:
+        out_path = pathlib.Path(str(out)).expanduser()
+        _write_text(out_path, prompt_text, overwrite=True)
+        print(f"Wrote: {out_path}")
+        return 0
+    sys.stdout.write(prompt_text)
     return 0
 
 
@@ -197,6 +246,12 @@ def build_parser() -> argparse.ArgumentParser:
     init_p.add_argument("--example-input", action="append", help="Bullet item for Example input. Repeatable.")
     init_p.add_argument("--example-output", action="append", help="Bullet item for Example output. Repeatable.")
     init_p.add_argument("--next-step", action="append", help="Checkbox item for Next steps. Repeatable.")
+    init_p.add_argument(
+        "--prompt-lang",
+        choices=["en", "zh"],
+        default="en",
+        help="Language for docs/ai-prompt.md instructions (README headings remain English).",
+    )
     init_p.add_argument("--overwrite", action="store_true", help="Overwrite existing files.")
     init_p.set_defaults(func=cmd_init)
 
@@ -209,6 +264,16 @@ def build_parser() -> argparse.ArgumentParser:
     prompt_p.add_argument("--example-input", action="append", help="Bullet item for Example input. Repeatable.")
     prompt_p.add_argument("--example-output", action="append", help="Bullet item for Example output. Repeatable.")
     prompt_p.add_argument("--next-step", action="append", help="Checkbox item for Next steps. Repeatable.")
+    prompt_p.add_argument(
+        "--prompt-lang",
+        choices=["en", "zh"],
+        default="en",
+        help="Language for the prompt text (README headings remain English).",
+    )
+    prompt_p.add_argument(
+        "--out",
+        help="Write the prompt to a file instead of stdout (useful when your terminal shows mojibake).",
+    )
     prompt_p.set_defaults(func=cmd_print_prompt, overwrite=False)
 
     return parser
@@ -222,4 +287,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
