@@ -67,40 +67,40 @@ Constraints:
 - In the Example section, keep inputs/outputs as bullet lists.
 """
 
-AI_PROMPT_TEMPLATE_ZH = """你正在協助我撰寫一份「新手友善」的 GitHub Repository README。
+AI_PROMPT_TEMPLATE_ZH = """你正在幫我把一個「新手友善」的 GitHub 專案寫成 README。
 
-請用 Markdown 寫一份 README，並且「段落標題必須完全一致」(EXACT section headings)：
+請用 Markdown 寫一份 README，並且「標題必須完全一致」(EXACT section headings)：
 - What it is
 - Why it exists
 - How to run
 - Example
 - Next steps
 
-專案名稱：
+Project name:
 {project_name}
 
-What it is（1-2 句）：
+What it is（1-2 句話）:
 {what_it_is}
 
-Why it exists（我在練習什麼 / 想解決什麼問題）：
+Why it exists（我在練習什麼 / 想解決什麼問題）:
 {why_it_exists}
 
-How to run（只要一條指令）：
+How to run（只要一條命令）:
 {how_to_run}
 
-Example input（條列清單）：
+Example input（用項目符號）:
 {example_input}
 
-Example output（條列清單）：
+Example output（用項目符號）:
 {example_output}
 
-Next steps（checkbox 清單）：
+Next steps（用 checkbox 清單）:
 {next_steps}
 
 限制：
-- 保持短且具體。
-- 只使用 UTF-8 一般字元（避免智慧引號/特殊排版符號）。
-- Example 段落中，input/output 請維持為條列清單。
+- 內容要短、具體、可操作。
+- 請避免使用「智慧引號」等容易造成亂碼的符號（只用一般 ASCII 引號）。
+- 在 Example 區塊中，input/output 一律用項目符號，不要用段落描述。
 """
 
 

@@ -23,6 +23,12 @@ If your terminal can't display Chinese (mojibake), write the prompt to a file:
 python src/readme_seed.py prompt . --name "My Project" --prompt-lang zh --out .\\docs\\ai-prompt.zh.md
 ```
 
+If you're on Windows PowerShell and want UTF-8 output, you can run this once per session:
+
+```powershell
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+```
+
 ## Example
 Input:
 - A folder (existing or new)
